@@ -6,7 +6,7 @@ Live site: [https://danjohnsonnj.github.io/continuous-speed-test/](https://danjo
 
 ## What it does
 
-- Measures download, upload, and ping with Cloudflare (`speed.cloudflare.com`)
+- Measures download, Cloudflare upload, and ping with Cloudflare (`speed.cloudflare.com`)
 - Runs a watched session by default (1 minute), with longer and continuous options
 - Shows **Failed** when a real measurement does not complete
 - Flags failed samples immediately
