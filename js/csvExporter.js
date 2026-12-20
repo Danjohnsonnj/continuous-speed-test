@@ -66,6 +66,9 @@ export class CSVExporter {
       'Download_Mbps',
       'Upload_Mbps',
       'Ping_ms',
+      'Download_Ok',
+      'Upload_Ok',
+      'Ping_Ok',
     ];
     csv.push(headers.join(','));
 
@@ -81,20 +84,16 @@ export class CSVExporter {
       const relativeTimeSeconds = graphData.timestamps?.[i];
       const relativeTime = relativeTimeSeconds ? relativeTimeSeconds.toFixed(1) : '';
       
-      const download =
-        measurementData.download?.[i] !== undefined
-          ? measurementData.download[i].toFixed(2)
-          : '';
-      
-      const upload =
-        measurementData.upload?.[i] !== undefined
-          ? measurementData.upload[i].toFixed(2)
-          : '';
-      
-      const ping =
-        measurementData.ping?.[i] !== undefined
-          ? measurementData.ping[i].toFixed(1)
-          : '';
+      const downloadSample = measurementData.download?.[i];
+      const uploadSample = measurementData.upload?.[i];
+      const pingSample = measurementData.ping?.[i];
+
+      const download = this.formatSampleValue(downloadSample, 2);
+      const upload = this.formatSampleValue(uploadSample, 2);
+      const ping = this.formatSampleValue(pingSample, 1);
+      const downloadOk = this.formatSampleOk(downloadSample);
+      const uploadOk = this.formatSampleOk(uploadSample);
+      const pingOk = this.formatSampleOk(pingSample);
 
       // Calculate absolute timestamp
       const absoluteTimestamp = relativeTimeSeconds
@@ -114,7 +113,17 @@ export class CSVExporter {
           })
         : '';
 
-      const row = [timestampFormatted, localTimeFormatted, relativeTime, download, upload, ping];
+      const row = [
+        timestampFormatted,
+        localTimeFormatted,
+        relativeTime,
+        download,
+        upload,
+        ping,
+        downloadOk,
+        uploadOk,
+        pingOk,
+      ];
       csv.push(row.join(','));
     }
 
@@ -153,16 +162,59 @@ export class CSVExporter {
    * @private
    */
   calculateStats(data) {
-    const avg = (data.reduce((sum, val) => sum + val, 0) / data.length).toFixed(2);
-    const max = Math.max(...data).toFixed(2);
-    const min = Math.min(...data).toFixed(2);
+    const values = data
+      .map((item) => {
+        if (item && typeof item === 'object') {
+          return item.ok && typeof item.value === 'number' ? item.value : null;
+        }
+        return typeof item === 'number' ? item : null;
+      })
+      .filter((value) => value !== null);
+
+    if (values.length === 0) {
+      return { avg: '', max: '', min: '', p98: '' };
+    }
+
+    const avg = (values.reduce((sum, val) => sum + val, 0) / values.length).toFixed(2);
+    const max = Math.max(...values).toFixed(2);
+    const min = Math.min(...values).toFixed(2);
     
-    // Simple 98th percentile calculation
-    const sorted = [...data].sort((a, b) => a - b);
+    const sorted = [...values].sort((a, b) => a - b);
     const p98Index = Math.floor(sorted.length * 0.98);
-    const p98 = sorted[p98Index].toFixed(2);
+    const p98 = sorted[Math.min(p98Index, sorted.length - 1)].toFixed(2);
 
     return { avg, max, min, p98 };
+  }
+
+  /**
+   * Format a sample value for CSV
+   * @param {number|Sample|undefined} sample
+   * @param {number} digits
+   * @returns {string}
+   */
+  formatSampleValue(sample, digits) {
+    if (sample === undefined) return '';
+    if (sample && typeof sample === 'object') {
+      if (sample.ok && typeof sample.value === 'number') {
+        return sample.value.toFixed(digits);
+      }
+      return '';
+    }
+    return typeof sample === 'number' ? sample.toFixed(digits) : '';
+  }
+
+  /**
+   * Format sample success flag for CSV
+   * @param {number|Sample|undefined} sample
+   * @returns {string}
+   */
+  formatSampleOk(sample) {
+    if (sample === undefined) return '';
+    if (sample && typeof sample === 'object') {
+      if (sample.reason === 'pending') return '';
+      return sample.ok ? '1' : '0';
+    }
+    return '1';
   }
 
   /**

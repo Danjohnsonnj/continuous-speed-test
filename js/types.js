@@ -6,10 +6,19 @@
  */
 
 /**
+ * @typedef {Object} Sample
+ * @property {number} t - Sample timestamp in milliseconds
+ * @property {'download'|'upload'|'ping'} metric - Metric this sample belongs to
+ * @property {boolean} ok - Whether the measurement succeeded
+ * @property {number|null} value - Mbps or ms when ok, otherwise null
+ * @property {string|null} reason - Failure code when not ok
+ */
+
+/**
  * @typedef {Object} MeasurementData
- * @property {number[]} download - Array of download speed measurements in Mbps
- * @property {number[]} upload - Array of upload speed measurements in Mbps
- * @property {number[]} ping - Array of ping latency measurements in ms
+ * @property {Sample[]} download - Download samples
+ * @property {Sample[]} upload - Upload samples
+ * @property {Sample[]} ping - Ping samples
  */
 
 /**
@@ -48,13 +57,11 @@
 /**
  * @typedef {Object} DownloadConfig
  * @property {string} primary - Primary download endpoint URL
- * @property {string[]} fallbacks - Fallback download endpoints
  */
 
 /**
  * @typedef {Object} UploadConfig
  * @property {string} primary - Primary upload endpoint URL
- * @property {string[]} fallbacks - Fallback upload endpoints
  * @property {string} cloudflare - Cloudflare upload endpoint
  */
 

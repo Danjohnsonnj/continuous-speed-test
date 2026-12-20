@@ -13,6 +13,7 @@ import { NetworkTester } from "./networkTesting.js";
 import { StatisticsCalculator } from "./statisticsCalculator.js";
 import { WakeLockManager } from "./wakeLockManager.js";
 import { CSVExporter } from "./csvExporter.js";
+import { evaluateDrops } from "./dropDetector.js";
 import {
   CONSTANTS,
   GRAPH_COLORS,
@@ -38,12 +39,16 @@ export class SpeedTest {
     this.startTime = null;
     this.endTime = null;
     this.testDuration = 60;
-    this.maxGraphPoints = CONSTANTS.GRAPH_MAX_DATA_POINTS;
+    this.lastTransferFailed = {
+      download: false,
+      upload: false,
+    };
 
     // Interval references for cleanup
     this.measurementInterval = null;
     this.progressInterval = null;
     this.continuousInterval = null;
+    this.autoStopTimeout = null;
 
     // Data storage
     this.measurementData = {
@@ -56,6 +61,8 @@ export class SpeedTest {
       download: [],
       upload: [],
       timestamps: [],
+      downloadFailed: [],
+      uploadFailed: [],
     };
 
     // Continuous testing state
@@ -252,13 +259,13 @@ export class SpeedTest {
       }
 
       this.startTestIntervals();
+      this.scheduleAutoStop();
 
       // Perform initial measurement
       await this.performMeasurement();
-      this.ui.updateTestStatus("Speed test running...");
-
-      // Set auto-stop timer if not continuous
-      this.scheduleAutoStop();
+      if (this.isRunning) {
+        this.ui.updateTestStatus("Speed test running...");
+      }
     } catch (error) {
       console.error("Failed to start test:", error);
       this.ui.updateTestStatus("Test started with warnings", true);
@@ -272,6 +279,7 @@ export class SpeedTest {
     this.isRunning = true;
     this.startTime = Date.now();
     this.testDuration = this.ui.getTestDuration();
+    this.clearAutoStopTimeout();
 
     // Disable CSV export during test
     this.ui.setCSVExportEnabled(false);
@@ -286,6 +294,8 @@ export class SpeedTest {
       download: [],
       upload: [],
       timestamps: [],
+      downloadFailed: [],
+      uploadFailed: [],
     };
     this.currentTestSize = 0;
     this.currentUploadSizeIndex = 0;
@@ -295,6 +305,18 @@ export class SpeedTest {
 
     // Reset statistics display
     this.ui.resetStatisticsDisplay();
+    this.ui.hideDropBanner();
+    this.ui.updateSpeedDisplays({
+      download: null,
+      upload: null,
+      ping: null,
+    });
+    this.ui.getElements().downloadSpeed.textContent = "--";
+    this.ui.getElements().uploadSpeed.textContent = "--";
+    this.ui.getElements().pingValue.textContent = "--";
+    this.ui.getElements().downloadSpeed.classList.remove("failed");
+    this.ui.getElements().uploadSpeed.classList.remove("failed");
+    this.ui.getElements().pingValue.classList.remove("failed");
 
     // Initialize continuous testing state
     this.continuousTests = {
@@ -305,6 +327,11 @@ export class SpeedTest {
         upload: [],
       },
       lastUpdate: Date.now(),
+    };
+
+    this.lastTransferFailed = {
+      download: false,
+      upload: false,
     };
   }
 
@@ -337,12 +364,23 @@ export class SpeedTest {
    * Schedule automatic stop if test has duration
    */
   scheduleAutoStop() {
+    this.clearAutoStopTimeout();
     if (this.testDuration > 0) {
-      setTimeout(() => {
+      this.autoStopTimeout = setTimeout(() => {
         if (this.isRunning) {
           this.stopTest();
         }
       }, this.testDuration * 1000);
+    }
+  }
+
+  /**
+   * Clear a pending automatic stop
+   */
+  clearAutoStopTimeout() {
+    if (this.autoStopTimeout) {
+      clearTimeout(this.autoStopTimeout);
+      this.autoStopTimeout = null;
     }
   }
 
@@ -353,10 +391,12 @@ export class SpeedTest {
     this.isRunning = false;
     this.endTime = Date.now();
 
+    this.clearAutoStopTimeout();
     this.clearTestIntervals();
     this.ui.updateStartStopButton(false);
     this.ui.setConfigurationControlsEnabled(true);
     this.ui.updateTestStatus("Test completed");
+    this.ui.hideDropBanner();
     this.ui.setProgressComplete();
 
     this.calculateStatistics();
@@ -399,66 +439,79 @@ export class SpeedTest {
    * Perform a measurement cycle
    */
   async performMeasurement() {
+    if (!this.isRunning) return;
+
     try {
       const testType = this.ui.getTestType();
 
-      // Always measure ping
-      const ping = await this.networkTester.measurePing();
-      this.measurementData.ping.push(ping);
-      this.ui.updateSpeedDisplays({ ping });
-
-      // Get current speeds from continuous measurements
-      let downloadSpeed = 0;
-      let uploadSpeed = 0;
-
-      if (testType === "download" || testType === "both") {
-        if (this.continuousTests.recentSpeeds.download.length > 0) {
-          const recentDownloads = this.continuousTests.recentSpeeds.download;
-          downloadSpeed =
-            recentDownloads.reduce((sum, m) => sum + m.speed, 0) /
-            recentDownloads.length;
-          this.measurementData.download.push(downloadSpeed);
-        } else {
-          this.measurementData.download.push(0);
-        }
-      }
-
-      if (testType === "upload" || testType === "both") {
-        if (this.continuousTests.recentSpeeds.upload.length > 0) {
-          const recentUploads = this.continuousTests.recentSpeeds.upload;
-          uploadSpeed =
-            recentUploads.reduce((sum, m) => sum + m.speed, 0) /
-            recentUploads.length;
-          this.measurementData.upload.push(uploadSpeed);
-        } else {
-          this.measurementData.upload.push(0);
-        }
-      }
-
-      // Update graph data
       const timestamp = (Date.now() - this.startTime) / 1000;
+      const now = Date.now();
+      this.pruneRecentSpeeds();
+
+      // Always measure ping
+      const pingSample = await this.networkTester.measurePing();
+      pingSample.t = now;
+      this.measurementData.ping.push(pingSample);
+      this.ui.updateSpeedDisplays({
+        ping: pingSample.ok ? pingSample.value : null,
+        pingFailed: !pingSample.ok,
+      });
 
       if (testType === "download" || testType === "both") {
-        this.graphData.download.push(downloadSpeed > 0 ? downloadSpeed : null);
+        const downloadSample =
+          this.buildSpeedSample("download", now) || {
+            t: now,
+            metric: "download",
+            ok: false,
+            value: null,
+            reason: "pending",
+          };
+        this.measurementData.download.push(downloadSample);
+        this.graphData.download.push(
+          downloadSample.ok ? downloadSample.value : null
+        );
+        this.graphData.downloadFailed.push(
+          !downloadSample.ok && downloadSample.reason !== "pending"
+        );
+        if (downloadSample.reason !== "pending") {
+          this.ui.updateSpeedDisplays({
+            download: downloadSample.ok ? downloadSample.value : null,
+            downloadFailed: !downloadSample.ok,
+          });
+        }
       }
 
       if (testType === "upload" || testType === "both") {
-        this.graphData.upload.push(uploadSpeed > 0 ? uploadSpeed : null);
+        const uploadSample =
+          this.buildSpeedSample("upload", now) || {
+            t: now,
+            metric: "upload",
+            ok: false,
+            value: null,
+            reason: "pending",
+          };
+        this.measurementData.upload.push(uploadSample);
+        this.graphData.upload.push(uploadSample.ok ? uploadSample.value : null);
+        this.graphData.uploadFailed.push(
+          !uploadSample.ok && uploadSample.reason !== "pending"
+        );
+        if (uploadSample.reason !== "pending") {
+          this.ui.updateSpeedDisplays({
+            upload: uploadSample.ok ? uploadSample.value : null,
+            uploadFailed: !uploadSample.ok,
+          });
+        }
       }
 
       this.graphData.timestamps.push(timestamp);
-
-      // Limit graph data points
-      if (this.graphData.timestamps.length > this.maxGraphPoints) {
-        this.graphData.download.shift();
-        this.graphData.upload.shift();
-        this.graphData.timestamps.shift();
-      }
-
+      if (!this.isRunning) return;
+      this.updateDropAlerts();
       this.drawGraph();
     } catch (error) {
       console.error("Critical measurement error:", error);
-      this.ui.updateTestStatus("Critical error during measurement", true);
+      if (this.isRunning) {
+        this.ui.updateTestStatus("Critical error during measurement", true);
+      }
     }
   }
 
@@ -503,14 +556,15 @@ export class SpeedTest {
         ];
 
       const startTime = performance.now();
-      const speed = await this.networkTester.testDownloadWithCloudflare(
+      const sample = await this.networkTester.testDownloadWithCloudflare(
         testSize
       );
       const endTime = performance.now();
 
-      if (speed && speed > 0) {
+      if (sample.ok && sample.value > 0) {
+        this.lastTransferFailed.download = false;
         this.continuousTests.recentSpeeds.download.push({
-          speed,
+          speed: sample.value,
           timestamp: endTime,
           duration: endTime - startTime,
         });
@@ -522,15 +576,16 @@ export class SpeedTest {
             (m) => m.timestamp > cutoff
           );
 
-        // Progress to larger test size
-        if (speed > CONSTANTS.SLOW_SPEED_THRESHOLD_MBPS) {
-          this.currentTestSize = Math.min(
-            this.currentTestSize + 1,
-            TEST_SIZES.download.length - 1
-          );
-        }
+        // Progress to larger test size after a successful sample
+        this.currentTestSize = Math.min(
+          this.currentTestSize + 1,
+          TEST_SIZES.download.length - 1
+        );
+      } else {
+        this.lastTransferFailed.download = true;
       }
     } catch (error) {
+      this.lastTransferFailed.download = true;
       console.error("Continuous download test failed:", error);
     } finally {
       this.continuousTests.activeDownloads.delete(testId);
@@ -551,12 +606,13 @@ export class SpeedTest {
         ];
 
       const startTime = performance.now();
-      const speed = await this.networkTester.testUploadWithHttpbin(testSize);
+      const sample = await this.networkTester.testUploadWithCloudflare(testSize);
       const endTime = performance.now();
 
-      if (speed && speed > 0) {
+      if (sample.ok && sample.value > 0) {
+        this.lastTransferFailed.upload = false;
         this.continuousTests.recentSpeeds.upload.push({
-          speed,
+          speed: sample.value,
           timestamp: endTime,
           duration: endTime - startTime,
         });
@@ -568,15 +624,16 @@ export class SpeedTest {
             (m) => m.timestamp > cutoff
           );
 
-        // Progress to larger test size
-        if (speed > CONSTANTS.SLOW_SPEED_THRESHOLD_MBPS) {
-          this.currentUploadSizeIndex = Math.min(
-            this.currentUploadSizeIndex + 1,
-            TEST_SIZES.upload.length - 1
-          );
-        }
+        // Progress to larger test size after a successful sample
+        this.currentUploadSizeIndex = Math.min(
+          this.currentUploadSizeIndex + 1,
+          TEST_SIZES.upload.length - 1
+        );
+      } else {
+        this.lastTransferFailed.upload = true;
       }
     } catch (error) {
+      this.lastTransferFailed.upload = true;
       console.error("Continuous upload test failed:", error);
     } finally {
       this.continuousTests.activeUploads.delete(testId);
@@ -618,7 +675,72 @@ export class SpeedTest {
         recentUploads.length;
     }
 
+    if (
+      (testType === "download" || testType === "both") &&
+      this.continuousTests.recentSpeeds.download.length === 0 &&
+      this.lastTransferFailed.download
+    ) {
+      speeds.downloadFailed = true;
+    }
+
+    if (
+      (testType === "upload" || testType === "both") &&
+      this.continuousTests.recentSpeeds.upload.length === 0 &&
+      this.lastTransferFailed.upload
+    ) {
+      speeds.uploadFailed = true;
+    }
+
     this.ui.updateSpeedDisplays(speeds);
+  }
+
+  /**
+   * Build a download or upload sample for the current measurement tick
+   * @param {'download'|'upload'} metric
+   * @param {number} timestamp
+   * @returns {Sample|null}
+   */
+  buildSpeedSample(metric, timestamp) {
+    const recent = this.continuousTests.recentSpeeds[metric];
+    if (recent.length > 0) {
+      const value = recent.reduce((sum, m) => sum + m.speed, 0) / recent.length;
+      return {
+        t: timestamp,
+        metric,
+        ok: true,
+        value,
+        reason: null,
+      };
+    }
+
+    const hadSuccess = this.measurementData[metric].some((sample) => sample.ok);
+    if (this.lastTransferFailed[metric] || hadSuccess) {
+      return {
+        t: timestamp,
+        metric,
+        ok: false,
+        value: null,
+        reason: "network",
+      };
+    }
+
+    return null;
+  }
+
+  /**
+   * Drop continuous speed readings older than 5 seconds
+   * @param {number} now
+   */
+  pruneRecentSpeeds() {
+    const cutoff = performance.now() - 5000;
+    this.continuousTests.recentSpeeds.download =
+      this.continuousTests.recentSpeeds.download.filter(
+        (measurement) => measurement.timestamp > cutoff
+      );
+    this.continuousTests.recentSpeeds.upload =
+      this.continuousTests.recentSpeeds.upload.filter(
+        (measurement) => measurement.timestamp > cutoff
+      );
   }
 
   /**
@@ -629,6 +751,28 @@ export class SpeedTest {
 
     const elapsed = (Date.now() - this.startTime) / 1000;
     this.ui.updateProgress(elapsed, this.testDuration);
+  }
+
+  /**
+   * Evaluate drop conditions and update on-page alerts
+   */
+  updateDropAlerts() {
+    if (!this.isRunning) return;
+    const floorEnabled = Boolean(this.ui.getElements().slowFloorToggle?.checked);
+    const result = evaluateDrops(this.measurementData, { floorEnabled });
+    this.graphRenderer.updateSettings({
+      floorEnabled,
+      dropActive: result.active,
+    });
+
+    if (result.active) {
+      const message = result.reasons.join(". ");
+      this.ui.updateTestStatus(message, true);
+      this.ui.showDropBanner(message);
+    } else if (this.isRunning) {
+      this.ui.hideDropBanner();
+      this.ui.updateTestStatus("Speed test running...");
+    }
   }
 
   /**

@@ -25,6 +25,8 @@ export class GraphRenderer {
       showUpload: settings.showUpload ?? true,
       maxDataPoints: settings.maxDataPoints ?? CONSTANTS.MAX_GRAPH_DATA_POINTS,
       slowSpeedThreshold: settings.slowSpeedThreshold ?? CONSTANTS.SLOW_SPEED_THRESHOLD_MBPS,
+      floorEnabled: settings.floorEnabled ?? false,
+      dropActive: settings.dropActive ?? false,
       colors: { ...GRAPH_COLORS, ...(settings.colors || {}) },
     };
   }
@@ -57,8 +59,33 @@ export class GraphRenderer {
     
     this.ctx.scale(dpr, dpr);
 
+    this.refreshThemeColors();
     this.draw({});
     return true;
+  }
+
+  /**
+   * Read graph colors from the active theme
+   */
+  refreshThemeColors() {
+    const styles = getComputedStyle(document.documentElement);
+    const read = (name, fallback) => {
+      const value = styles.getPropertyValue(name).trim();
+      return value || fallback;
+    };
+
+    this.settings.colors = {
+      ...this.settings.colors,
+      download: read('--graph-download', GRAPH_COLORS.download),
+      upload: read('--graph-upload', GRAPH_COLORS.upload),
+      slowSpeed: read('--color-error', GRAPH_COLORS.slowSpeed),
+      grid: read('--graph-grid', GRAPH_COLORS.grid),
+      axis: read('--graph-axis', GRAPH_COLORS.axis),
+      reference: read('--color-warning', GRAPH_COLORS.reference),
+      label: read('--color-secondary', '#666'),
+      empty: read('--color-tertiary', '#999'),
+      failure: read('--color-error', GRAPH_COLORS.slowSpeed),
+    };
   }
 
   /**
@@ -82,6 +109,7 @@ export class GraphRenderer {
     if (!this.shouldDrawGraph()) return;
 
     const rect = this.canvas.getBoundingClientRect();
+    this.refreshThemeColors();
     this.clearCanvas(rect);
 
     if (!graphData.timestamps || graphData.timestamps.length === 0) {
@@ -99,7 +127,8 @@ export class GraphRenderer {
         graphData.download,
         graphData.timestamps,
         dimensions,
-        this.settings.colors.download
+        this.settings.colors.download,
+        graphData.downloadFailed
       );
     }
     
@@ -108,11 +137,14 @@ export class GraphRenderer {
         graphData.upload,
         graphData.timestamps,
         dimensions,
-        this.settings.colors.upload
+        this.settings.colors.upload,
+        graphData.uploadFailed
       );
     }
     
-    this.drawReferenceLine(dimensions);
+    if (this.settings.floorEnabled) {
+      this.drawReferenceLine(dimensions);
+    }
   }
 
   /**
@@ -131,7 +163,7 @@ export class GraphRenderer {
    */
   drawEmptyState(rect) {
     // Draw placeholder grid
-    this.ctx.strokeStyle = '#e9ecef';
+    this.ctx.strokeStyle = this.settings.colors.grid;
     this.ctx.lineWidth = 1;
     this.ctx.setLineDash([5, 5]);
     this.ctx.beginPath();
@@ -143,7 +175,7 @@ export class GraphRenderer {
     this.ctx.setLineDash([]);
 
     // Draw "No data" message
-    this.ctx.fillStyle = '#999';
+    this.ctx.fillStyle = this.settings.colors.empty;
     this.ctx.font = '14px Arial';
     this.ctx.textAlign = 'center';
     this.ctx.fillText('No data yet', rect.width / 2, rect.height / 2);
@@ -244,7 +276,7 @@ export class GraphRenderer {
     const divisions = CONSTANTS.GRAPH_GRID_DIVISIONS;
 
     // Set label style
-    this.ctx.fillStyle = '#666';
+    this.ctx.fillStyle = this.settings.colors.label;
     this.ctx.font = '12px Arial';
 
     // Y-axis labels (speed)
@@ -281,16 +313,31 @@ export class GraphRenderer {
    * @param {string} normalColor - Normal line color
    * @private
    */
-  drawMetricLine(data, timestamps, dimensions, normalColor) {
-    if (data.length < 2) return;
+  drawMetricLine(data, timestamps, dimensions, normalColor, failedFlags = []) {
+    if (data.length < 1) return;
 
     const { padding, graphWidth, graphHeight, maxSpeed, maxTime } = dimensions;
     this.ctx.lineWidth = 2;
 
     // Draw line segments with dynamic coloring
-    for (let i = 0; i < data.length - 1; i++) {
-      // Skip null or invalid values
-      if (data[i] === null || data[i] <= 0 || data[i + 1] === null || data[i + 1] <= 0) {
+    for (let i = 0; i < data.length; i++) {
+      if (data[i] === null || data[i] <= 0) {
+        if (failedFlags[i]) {
+          const x = padding + ((timestamps[i] || 0) / (maxTime || 1)) * graphWidth;
+          const y = padding + graphHeight - 6;
+          this.ctx.fillStyle = this.settings.colors.failure;
+          this.ctx.beginPath();
+          this.ctx.arc(x, y, 4, 0, Math.PI * 2);
+          this.ctx.fill();
+        }
+        continue;
+      }
+
+      if (i === data.length - 1) {
+        continue;
+      }
+
+      if (data[i + 1] === null || data[i + 1] <= 0) {
         continue;
       }
 
@@ -299,10 +346,10 @@ export class GraphRenderer {
       const x2 = padding + (timestamps[i + 1] / maxTime) * graphWidth;
       const y2 = padding + (1 - data[i + 1] / maxSpeed) * graphHeight;
 
-      // Use red color if either point is below threshold
-      const useSlowColor = 
-        data[i] < this.settings.slowSpeedThreshold ||
-        data[i + 1] < this.settings.slowSpeedThreshold;
+      const useSlowColor =
+        this.settings.floorEnabled &&
+        (data[i] < this.settings.slowSpeedThreshold ||
+          data[i + 1] < this.settings.slowSpeedThreshold);
       
       this.ctx.strokeStyle = useSlowColor 
         ? this.settings.colors.slowSpeed 

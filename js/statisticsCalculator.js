@@ -50,12 +50,40 @@ export class StatisticsCalculator {
   }
 
   /**
+   * Extract successful numeric values from samples or raw numbers
+   * @param {Array<number|Sample>} data
+   * @returns {{ values: number[], failures: number }}
+   */
+  extractSuccessfulValues(data) {
+    const values = [];
+    let failures = 0;
+
+    for (const item of data) {
+      if (item && typeof item === 'object') {
+        if (item.reason === 'pending') {
+          continue;
+        }
+        if (item.ok && typeof item.value === 'number') {
+          values.push(item.value);
+        } else {
+          failures += 1;
+        }
+      } else if (typeof item === 'number') {
+        values.push(item);
+      }
+    }
+
+    return { values, failures };
+  }
+
+  /**
    * Calculate statistics for a single metric
-   * @param {number[]} data - Measurement array
+   * @param {Array<number|Sample>} data - Measurement array
    * @returns {Object} Statistics including avg, max, min, p98
    */
   calculateMetricStats(data) {
-    const warmedUpData = this.getWarmedUpData(data);
+    const { values, failures } = this.extractSuccessfulValues(data);
+    const warmedUpData = this.getWarmedUpData(values);
     
     if (warmedUpData.length === 0) {
       return {
@@ -63,6 +91,7 @@ export class StatisticsCalculator {
         max: 0,
         min: 0,
         p98: 0,
+        failures,
         isWarmingUp: true,
       };
     }
@@ -71,7 +100,8 @@ export class StatisticsCalculator {
       avg: this.calculateAverage(warmedUpData),
       max: Math.max(...warmedUpData),
       min: Math.min(...warmedUpData),
-      p98: this.calculate98thPercentile(data),
+      p98: this.calculate98thPercentile(values),
+      failures,
       isWarmingUp: false,
     };
   }
@@ -92,10 +122,14 @@ export class StatisticsCalculator {
    * @returns {number[]} Data with warm-up period excluded
    */
   getWarmedUpData(data) {
-    if (data.length <= this.warmupMeasurements) {
+    const values = Array.isArray(data) && data.length > 0 && typeof data[0] === 'object'
+      ? this.extractSuccessfulValues(data).values
+      : data;
+
+    if (values.length <= this.warmupMeasurements) {
       return [];
     }
-    return data.slice(this.warmupMeasurements);
+    return values.slice(this.warmupMeasurements);
   }
 
   /**
@@ -104,7 +138,10 @@ export class StatisticsCalculator {
    * @returns {number} 98th percentile value (average of middle 98%)
    */
   calculate98thPercentile(data) {
-    const warmedUpData = this.getWarmedUpData(data);
+    const values = Array.isArray(data) && data.length > 0 && typeof data[0] === 'object'
+      ? this.extractSuccessfulValues(data).values
+      : data;
+    const warmedUpData = this.getWarmedUpData(values);
     
     if (warmedUpData.length < this.minPercentileDataPoints) {
       // Not enough data for meaningful percentile calculation
@@ -154,7 +191,9 @@ export class StatisticsCalculator {
     let cvCount = 0;
 
     if (testType === 'download' && measurementData.download.length > 0) {
-      const warmedUpData = this.getWarmedUpData(measurementData.download);
+      const warmedUpData = this.getWarmedUpData(
+        this.extractSuccessfulValues(measurementData.download).values
+      );
       if (warmedUpData.length > 0) {
         const downloadCV = this.calculateCV(warmedUpData);
         cvSum += downloadCV;
@@ -163,7 +202,9 @@ export class StatisticsCalculator {
     }
 
     if (testType === 'upload' && measurementData.upload.length > 0) {
-      const warmedUpData = this.getWarmedUpData(measurementData.upload);
+      const warmedUpData = this.getWarmedUpData(
+        this.extractSuccessfulValues(measurementData.upload).values
+      );
       if (warmedUpData.length > 0) {
         const uploadCV = this.calculateCV(warmedUpData);
         cvSum += uploadCV;
@@ -173,14 +214,18 @@ export class StatisticsCalculator {
 
     if (testType === 'both') {
       if (measurementData.download.length > 0) {
-        const warmedUpDownload = this.getWarmedUpData(measurementData.download);
+        const warmedUpDownload = this.getWarmedUpData(
+          this.extractSuccessfulValues(measurementData.download).values
+        );
         if (warmedUpDownload.length > 0) {
           cvSum += this.calculateCV(warmedUpDownload);
           cvCount++;
         }
       }
       if (measurementData.upload.length > 0) {
-        const warmedUpUpload = this.getWarmedUpData(measurementData.upload);
+        const warmedUpUpload = this.getWarmedUpData(
+          this.extractSuccessfulValues(measurementData.upload).values
+        );
         if (warmedUpUpload.length > 0) {
           cvSum += this.calculateCV(warmedUpUpload);
           cvCount++;
