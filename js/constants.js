@@ -75,6 +75,9 @@ export const CONSTANTS = {
   STATUS_MESSAGE_TIMEOUT_MS: 3000,
   WAKE_LOCK_RELEASE_TIMEOUT_MS: 4000,
   RESIZE_DEBOUNCE_MS: 100,
+  DOWNLOAD_TIMEOUT_MS: 15000,
+  UPLOAD_TIMEOUT_MS: 15000,
+  PING_TIMEOUT_MS: 5000,
 
   // Test configuration
   WARMUP_MEASUREMENTS: 3,
@@ -83,8 +86,17 @@ export const CONSTANTS = {
   PARALLEL_CONNECTIONS: 4,
   PING_ENDPOINTS_TO_TEST: 3,
 
+  // Drop detection
+  BASELINE_WINDOW_SAMPLES: 8,
+  DROP_RATIO: 0.5,
+  DROP_MIN_ABS_MBPS: 5,
+  DROP_CONSECUTIVE_SAMPLES: 2,
+  PING_SPIKE_MULTIPLIER: 2,
+  PING_SPIKE_MIN_ABS_MS: 40,
+
   // File sizes (in bytes)
   SIZE_1MB: 1024 * 1024,
+  SIZE_2MB: 2 * 1024 * 1024,
   SIZE_5MB: 5 * 1024 * 1024,
   SIZE_10MB: 10 * 1024 * 1024,
   SIZE_20MB: 20 * 1024 * 1024,
@@ -148,25 +160,12 @@ export const GRAPH_COLORS = {
 export const SERVER_ENDPOINTS = {
   download: {
     primary: 'https://speed.cloudflare.com/__down?bytes=',
-    fallbacks: [
-      'https://ajax.googleapis.com/ajax/libs/jquery/3.6.0/jquery.min.js',
-      'https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js',
-    ],
   },
   upload: {
-    primary: 'https://httpbin.org/post',
-    fallbacks: [
-      'https://postman-echo.com/post',
-      'https://jsonplaceholder.typicode.com/posts',
-    ],
+    primary: 'https://speed.cloudflare.com/__up',
     cloudflare: 'https://speed.cloudflare.com/__up',
   },
-  ping: [
-    'https://www.google.com/favicon.ico',
-    'https://github.com/favicon.ico',
-    'https://cdnjs.cloudflare.com/ajax/libs/jquery/3.6.0/jquery.min.js?_=1',
-    'https://jsonplaceholder.typicode.com/posts/1',
-  ],
+  ping: ['https://speed.cloudflare.com/__down?bytes=0'],
 };
 
 /**
@@ -178,12 +177,11 @@ export const TEST_SIZES = {
     CONSTANTS.SIZE_5MB,
     CONSTANTS.SIZE_10MB,
     CONSTANTS.SIZE_25MB,
-    CONSTANTS.SIZE_50MB,
   ],
   upload: [
+    CONSTANTS.SIZE_1MB,
+    CONSTANTS.SIZE_2MB,
+    CONSTANTS.SIZE_5MB,
     CONSTANTS.SIZE_10MB,
-    CONSTANTS.SIZE_20MB,
-    CONSTANTS.SIZE_35MB,
-    CONSTANTS.SIZE_50MB,
   ],
 };

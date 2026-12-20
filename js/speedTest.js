@@ -403,9 +403,12 @@ export class SpeedTest {
       const testType = this.ui.getTestType();
 
       // Always measure ping
-      const ping = await this.networkTester.measurePing();
+      const pingSample = await this.networkTester.measurePing();
+      const ping = pingSample.ok ? pingSample.value : pingSample;
       this.measurementData.ping.push(ping);
-      this.ui.updateSpeedDisplays({ ping });
+      if (pingSample.ok) {
+        this.ui.updateSpeedDisplays({ ping: pingSample.value });
+      }
 
       // Get current speeds from continuous measurements
       let downloadSpeed = 0;
@@ -503,14 +506,14 @@ export class SpeedTest {
         ];
 
       const startTime = performance.now();
-      const speed = await this.networkTester.testDownloadWithCloudflare(
+      const sample = await this.networkTester.testDownloadWithCloudflare(
         testSize
       );
       const endTime = performance.now();
 
-      if (speed && speed > 0) {
+      if (sample.ok && sample.value > 0) {
         this.continuousTests.recentSpeeds.download.push({
-          speed,
+          speed: sample.value,
           timestamp: endTime,
           duration: endTime - startTime,
         });
@@ -522,13 +525,11 @@ export class SpeedTest {
             (m) => m.timestamp > cutoff
           );
 
-        // Progress to larger test size
-        if (speed > CONSTANTS.SLOW_SPEED_THRESHOLD_MBPS) {
-          this.currentTestSize = Math.min(
-            this.currentTestSize + 1,
-            TEST_SIZES.download.length - 1
-          );
-        }
+        // Progress to larger test size after a successful sample
+        this.currentTestSize = Math.min(
+          this.currentTestSize + 1,
+          TEST_SIZES.download.length - 1
+        );
       }
     } catch (error) {
       console.error("Continuous download test failed:", error);
@@ -551,12 +552,12 @@ export class SpeedTest {
         ];
 
       const startTime = performance.now();
-      const speed = await this.networkTester.testUploadWithHttpbin(testSize);
+      const sample = await this.networkTester.testUploadWithCloudflare(testSize);
       const endTime = performance.now();
 
-      if (speed && speed > 0) {
+      if (sample.ok && sample.value > 0) {
         this.continuousTests.recentSpeeds.upload.push({
-          speed,
+          speed: sample.value,
           timestamp: endTime,
           duration: endTime - startTime,
         });
@@ -568,13 +569,11 @@ export class SpeedTest {
             (m) => m.timestamp > cutoff
           );
 
-        // Progress to larger test size
-        if (speed > CONSTANTS.SLOW_SPEED_THRESHOLD_MBPS) {
-          this.currentUploadSizeIndex = Math.min(
-            this.currentUploadSizeIndex + 1,
-            TEST_SIZES.upload.length - 1
-          );
-        }
+        // Progress to larger test size after a successful sample
+        this.currentUploadSizeIndex = Math.min(
+          this.currentUploadSizeIndex + 1,
+          TEST_SIZES.upload.length - 1
+        );
       }
     } catch (error) {
       console.error("Continuous upload test failed:", error);
