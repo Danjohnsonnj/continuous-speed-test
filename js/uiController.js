@@ -100,18 +100,24 @@ export class UIController {
   updateSpeedDisplays(speeds) {
     if (speeds.downloadFailed) {
       this.domElements.downloadSpeed.textContent = "Failed";
+      this.domElements.downloadSpeed.classList.add("failed");
     } else if (typeof speeds.download === "number") {
       this.domElements.downloadSpeed.textContent = speeds.download.toFixed(1);
+      this.domElements.downloadSpeed.classList.remove("failed");
     }
     if (speeds.uploadFailed) {
       this.domElements.uploadSpeed.textContent = "Failed";
+      this.domElements.uploadSpeed.classList.add("failed");
     } else if (typeof speeds.upload === "number") {
       this.domElements.uploadSpeed.textContent = speeds.upload.toFixed(1);
+      this.domElements.uploadSpeed.classList.remove("failed");
     }
     if (speeds.pingFailed) {
       this.domElements.pingValue.textContent = "Failed";
+      this.domElements.pingValue.classList.add("failed");
     } else if (typeof speeds.ping === "number") {
       this.domElements.pingValue.textContent = speeds.ping.toFixed(0);
+      this.domElements.pingValue.classList.remove("failed");
     }
   }
 

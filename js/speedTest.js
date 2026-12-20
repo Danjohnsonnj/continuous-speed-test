@@ -48,6 +48,7 @@ export class SpeedTest {
     this.measurementInterval = null;
     this.progressInterval = null;
     this.continuousInterval = null;
+    this.autoStopTimeout = null;
 
     // Data storage
     this.measurementData = {
@@ -278,6 +279,7 @@ export class SpeedTest {
     this.isRunning = true;
     this.startTime = Date.now();
     this.testDuration = this.ui.getTestDuration();
+    this.clearAutoStopTimeout();
 
     // Disable CSV export during test
     this.ui.setCSVExportEnabled(false);
@@ -312,6 +314,9 @@ export class SpeedTest {
     this.ui.getElements().downloadSpeed.textContent = "--";
     this.ui.getElements().uploadSpeed.textContent = "--";
     this.ui.getElements().pingValue.textContent = "--";
+    this.ui.getElements().downloadSpeed.classList.remove("failed");
+    this.ui.getElements().uploadSpeed.classList.remove("failed");
+    this.ui.getElements().pingValue.classList.remove("failed");
 
     // Initialize continuous testing state
     this.continuousTests = {
@@ -359,12 +364,23 @@ export class SpeedTest {
    * Schedule automatic stop if test has duration
    */
   scheduleAutoStop() {
+    this.clearAutoStopTimeout();
     if (this.testDuration > 0) {
-      setTimeout(() => {
+      this.autoStopTimeout = setTimeout(() => {
         if (this.isRunning) {
           this.stopTest();
         }
       }, this.testDuration * 1000);
+    }
+  }
+
+  /**
+   * Clear a pending automatic stop
+   */
+  clearAutoStopTimeout() {
+    if (this.autoStopTimeout) {
+      clearTimeout(this.autoStopTimeout);
+      this.autoStopTimeout = null;
     }
   }
 
@@ -375,6 +391,7 @@ export class SpeedTest {
     this.isRunning = false;
     this.endTime = Date.now();
 
+    this.clearAutoStopTimeout();
     this.clearTestIntervals();
     this.ui.updateStartStopButton(false);
     this.ui.setConfigurationControlsEnabled(true);
@@ -427,6 +444,7 @@ export class SpeedTest {
 
       const timestamp = (Date.now() - this.startTime) / 1000;
       const now = Date.now();
+      this.pruneRecentSpeeds(now);
 
       // Always measure ping
       const pingSample = await this.networkTester.measurePing();
@@ -690,7 +708,8 @@ export class SpeedTest {
       };
     }
 
-    if (this.lastTransferFailed[metric]) {
+    const hadSuccess = this.measurementData[metric].some((sample) => sample.ok);
+    if (this.lastTransferFailed[metric] || hadSuccess) {
       return {
         t: timestamp,
         metric,
@@ -701,6 +720,22 @@ export class SpeedTest {
     }
 
     return null;
+  }
+
+  /**
+   * Drop continuous speed readings older than 5 seconds
+   * @param {number} now
+   */
+  pruneRecentSpeeds(now) {
+    const cutoff = now - 5000;
+    this.continuousTests.recentSpeeds.download =
+      this.continuousTests.recentSpeeds.download.filter(
+        (measurement) => measurement.timestamp > cutoff
+      );
+    this.continuousTests.recentSpeeds.upload =
+      this.continuousTests.recentSpeeds.upload.filter(
+        (measurement) => measurement.timestamp > cutoff
+      );
   }
 
   /**

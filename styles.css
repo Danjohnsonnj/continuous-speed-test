@@ -1678,6 +1678,13 @@ header,
 
 .drop-banner {
     margin-bottom: var(--space-lg);
+    border-color: var(--color-error);
+    background: color-mix(in srgb, var(--color-error) 18%, var(--surface-glass));
+    color: var(--color-primary);
+}
+
+.speed-value.failed {
+    color: var(--color-error);
 }
 
 :focus-visible {
