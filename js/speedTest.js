@@ -439,12 +439,14 @@ export class SpeedTest {
    * Perform a measurement cycle
    */
   async performMeasurement() {
+    if (!this.isRunning) return;
+
     try {
       const testType = this.ui.getTestType();
 
       const timestamp = (Date.now() - this.startTime) / 1000;
       const now = Date.now();
-      this.pruneRecentSpeeds(now);
+      this.pruneRecentSpeeds();
 
       // Always measure ping
       const pingSample = await this.networkTester.measurePing();
@@ -502,11 +504,14 @@ export class SpeedTest {
       }
 
       this.graphData.timestamps.push(timestamp);
+      if (!this.isRunning) return;
       this.updateDropAlerts();
       this.drawGraph();
     } catch (error) {
       console.error("Critical measurement error:", error);
-      this.ui.updateTestStatus("Critical error during measurement", true);
+      if (this.isRunning) {
+        this.ui.updateTestStatus("Critical error during measurement", true);
+      }
     }
   }
 
@@ -726,8 +731,8 @@ export class SpeedTest {
    * Drop continuous speed readings older than 5 seconds
    * @param {number} now
    */
-  pruneRecentSpeeds(now) {
-    const cutoff = now - 5000;
+  pruneRecentSpeeds() {
+    const cutoff = performance.now() - 5000;
     this.continuousTests.recentSpeeds.download =
       this.continuousTests.recentSpeeds.download.filter(
         (measurement) => measurement.timestamp > cutoff
@@ -752,6 +757,7 @@ export class SpeedTest {
    * Evaluate drop conditions and update on-page alerts
    */
   updateDropAlerts() {
+    if (!this.isRunning) return;
     const floorEnabled = Boolean(this.ui.getElements().slowFloorToggle?.checked);
     const result = evaluateDrops(this.measurementData, { floorEnabled });
     this.graphRenderer.updateSettings({
