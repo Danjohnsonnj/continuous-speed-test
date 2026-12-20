@@ -259,13 +259,13 @@ export class SpeedTest {
       }
 
       this.startTestIntervals();
+      this.scheduleAutoStop();
 
       // Perform initial measurement
       await this.performMeasurement();
-      this.ui.updateTestStatus("Speed test running...");
-
-      // Set auto-stop timer if not continuous
-      this.scheduleAutoStop();
+      if (this.isRunning) {
+        this.ui.updateTestStatus("Speed test running...");
+      }
     } catch (error) {
       console.error("Failed to start test:", error);
       this.ui.updateTestStatus("Test started with warnings", true);
