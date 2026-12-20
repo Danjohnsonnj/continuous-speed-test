@@ -224,6 +224,10 @@
               <label>98th %ile Download:</label>
               <span id="p98Download" aria-live="polite">-- Mbps</span>
             </div>
+            <div class="stat-item" data-stat="download fail" role="listitem">
+              <label>Failed Download:</label>
+              <span id="failDownload" aria-live="polite">--</span>
+            </div>
           </div>
           <div class="stat-group" data-stat-group="upload">
             <div class="stat-item" data-stat="upload avg" role="listitem">
@@ -242,11 +246,19 @@
               <label>98th %ile Upload:</label>
               <span id="p98Upload" aria-live="polite">-- Mbps</span>
             </div>
+            <div class="stat-item" data-stat="upload fail" role="listitem">
+              <label>Failed Upload:</label>
+              <span id="failUpload" aria-live="polite">--</span>
+            </div>
           </div>
           <div class="stat-group" data-stat-group="meta">
             <div class="stat-item" data-stat="meta ping 98" role="listitem">
               <label>98th %ile Ping:</label>
               <span id="p98Ping" aria-live="polite">-- ms</span>
+            </div>
+            <div class="stat-item" data-stat="meta ping fail" role="listitem">
+              <label>Failed Ping:</label>
+              <span id="failPing" aria-live="polite">--</span>
             </div>
             <div class="stat-item" data-stat="meta consistency" role="listitem">
               <label>Consistency:</label>

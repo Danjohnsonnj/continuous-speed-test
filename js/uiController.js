@@ -71,6 +71,9 @@ export class UIController {
         p98Ping: document.getElementById("p98Ping"),
         stability: document.getElementById("stability"),
         actualDuration: document.getElementById("actualDuration"),
+        failDownload: document.getElementById("failDownload"),
+        failUpload: document.getElementById("failUpload"),
+        failPing: document.getElementById("failPing"),
       },
     };
 
@@ -93,13 +96,19 @@ export class UIController {
    * @param {number} [speeds.ping] - Ping latency in ms
    */
   updateSpeedDisplays(speeds) {
-    if (speeds.download !== undefined) {
+    if (speeds.downloadFailed) {
+      this.domElements.downloadSpeed.textContent = "Failed";
+    } else if (typeof speeds.download === "number") {
       this.domElements.downloadSpeed.textContent = speeds.download.toFixed(1);
     }
-    if (speeds.upload !== undefined) {
+    if (speeds.uploadFailed) {
+      this.domElements.uploadSpeed.textContent = "Failed";
+    } else if (typeof speeds.upload === "number") {
       this.domElements.uploadSpeed.textContent = speeds.upload.toFixed(1);
     }
-    if (speeds.ping !== undefined) {
+    if (speeds.pingFailed) {
+      this.domElements.pingValue.textContent = "Failed";
+    } else if (typeof speeds.ping === "number") {
       this.domElements.pingValue.textContent = speeds.ping.toFixed(0);
     }
   }
@@ -249,6 +258,9 @@ export class UIController {
       statElements.p98Download.textContent = `${stats.download.p98.toFixed(
         1
       )} Mbps`;
+      if (statElements.failDownload) {
+        statElements.failDownload.textContent = String(stats.download.failures ?? 0);
+      }
     }
 
     // Upload statistics
@@ -265,11 +277,17 @@ export class UIController {
       statElements.p98Upload.textContent = `${stats.upload.p98.toFixed(
         1
       )} Mbps`;
+      if (statElements.failUpload) {
+        statElements.failUpload.textContent = String(stats.upload.failures ?? 0);
+      }
     }
 
     // Ping statistics
     if (stats.ping) {
       statElements.p98Ping.textContent = `${stats.ping.p98.toFixed(0)} ms`;
+      if (statElements.failPing) {
+        statElements.failPing.textContent = String(stats.ping.failures ?? 0);
+      }
     }
 
     // Stability
@@ -308,6 +326,9 @@ export class UIController {
 
     // Reset ping statistics
     stats.p98Ping.textContent = "-- ms";
+    if (stats.failDownload) stats.failDownload.textContent = "--";
+    if (stats.failUpload) stats.failUpload.textContent = "--";
+    if (stats.failPing) stats.failPing.textContent = "--";
 
     // Reset stability and duration
     stats.stability.textContent = "-- %";
@@ -413,7 +434,9 @@ export class UIController {
     const timestamp = graphData.timestamps[dataIndex];
     const downloadSpeed = graphData.download[dataIndex];
     const uploadSpeed = graphData.upload[dataIndex];
-    const pingValue = measurementData.ping[dataIndex];
+    const pingSample = measurementData.ping[dataIndex];
+    const downloadSample = measurementData.download[dataIndex];
+    const uploadSample = measurementData.upload[dataIndex];
 
     // Calculate the absolute time for this measurement
     const absoluteTime = new Date(startTime + timestamp * 1000);
@@ -431,37 +454,52 @@ export class UIController {
     content += `<div class="tooltip-local-time">at ${localTimeString}</div>`;
 
     // Show download speed if test includes downloads and data exists
-    if (
-      (testType === "download" || testType === "both") &&
-      downloadSpeed !== null &&
-      downloadSpeed > 0
-    ) {
-      content += `<div class="tooltip-metric">
+    if (testType === "download" || testType === "both") {
+      if (downloadSample && downloadSample.reason === "pending") {
+        // Warm-up tick with no completed transfer yet
+      } else if (downloadSample && !downloadSample.ok) {
+        content += `<div class="tooltip-metric">
+        <span class="metric-label">Download:</span>
+        <span class="metric-value download">Failed</span>
+      </div>`;
+      } else if (downloadSpeed !== null && downloadSpeed > 0) {
+        content += `<div class="tooltip-metric">
         <span class="metric-label">Download:</span>
         <span class="metric-value download">${downloadSpeed.toFixed(
           1
         )} Mbps</span>
       </div>`;
+      }
     }
 
-    // Show upload speed if test includes uploads and data exists
-    if (
-      (testType === "upload" || testType === "both") &&
-      uploadSpeed !== null &&
-      uploadSpeed > 0
-    ) {
-      content += `<div class="tooltip-metric">
+    if (testType === "upload" || testType === "both") {
+      if (uploadSample && uploadSample.reason === "pending") {
+        // Warm-up tick with no completed transfer yet
+      } else if (uploadSample && !uploadSample.ok) {
+        content += `<div class="tooltip-metric">
+        <span class="metric-label">Upload:</span>
+        <span class="metric-value upload">Failed</span>
+      </div>`;
+      } else if (uploadSpeed !== null && uploadSpeed > 0) {
+        content += `<div class="tooltip-metric">
         <span class="metric-label">Upload:</span>
         <span class="metric-value upload">${uploadSpeed.toFixed(1)} Mbps</span>
       </div>`;
+      }
     }
 
-    // Show ping if data exists
-    if (pingValue !== null && pingValue > 0) {
-      content += `<div class="tooltip-metric">
+    if (pingSample && typeof pingSample === "object") {
+      if (!pingSample.ok) {
+        content += `<div class="tooltip-metric">
         <span class="metric-label">Ping:</span>
-        <span class="metric-value ping">${pingValue.toFixed(0)} ms</span>
+        <span class="metric-value ping">Failed</span>
       </div>`;
+      } else if (typeof pingSample.value === "number") {
+        content += `<div class="tooltip-metric">
+        <span class="metric-label">Ping:</span>
+        <span class="metric-value ping">${pingSample.value.toFixed(0)} ms</span>
+      </div>`;
+      }
     }
 
     // Update tooltip content and position
