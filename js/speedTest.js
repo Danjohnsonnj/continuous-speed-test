@@ -304,6 +304,14 @@ export class SpeedTest {
     // Reset statistics display
     this.ui.resetStatisticsDisplay();
     this.ui.hideDropBanner();
+    this.ui.updateSpeedDisplays({
+      download: null,
+      upload: null,
+      ping: null,
+    });
+    this.ui.getElements().downloadSpeed.textContent = "--";
+    this.ui.getElements().uploadSpeed.textContent = "--";
+    this.ui.getElements().pingValue.textContent = "--";
 
     // Initialize continuous testing state
     this.continuousTests = {

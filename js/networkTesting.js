@@ -183,10 +183,7 @@ export class NetworkTester {
         return this.failSample('download', 'invalid');
       }
 
-      const duration = (performance.now() - dataStartTime) / 1000;
-      if (duration <= 0) {
-        return this.failSample('download', 'invalid');
-      }
+      const duration = Math.max((performance.now() - dataStartTime) / 1000, 0.001);
 
       const mbps = (receivedBytes * 8) / (duration * 1000000);
       if (mbps > CONSTANTS.MIN_VALID_SPEED_MBPS && mbps < CONSTANTS.MAX_VALID_SPEED_MBPS) {

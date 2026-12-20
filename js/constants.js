@@ -64,7 +64,7 @@ export const CONSTANTS = {
   // Performance thresholds
   SLOW_SPEED_THRESHOLD_MBPS: 10,
   MIN_VALID_SPEED_MBPS: 0,
-  MAX_VALID_SPEED_MBPS: 10000,
+  MAX_VALID_SPEED_MBPS: 100000,
   MIN_VALID_PING_MS: 5,
   MAX_VALID_PING_MS: 5000,
 
@@ -127,7 +127,7 @@ export const CONSTANTS = {
   PARALLEL_UPLOAD_THRESHOLD_BYTES: 20 * 1024 * 1024,
   
   // Upload speed validation (typically 10-80% of download)
-  MAX_REASONABLE_UPLOAD_MBPS: 1000,
+  MAX_REASONABLE_UPLOAD_MBPS: 100000,
 
   // Local storage keys
   STORAGE_KEY_THEME: 'speed-test-theme',
