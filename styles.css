@@ -1548,6 +1548,20 @@ main {
     border: 1px solid var(--border-primary);
 }
 
+.drop-banner {
+    margin: 0 0 var(--space-4, 1rem);
+    padding: 0.85rem 1rem;
+    border-radius: 12px;
+    border: 1px solid var(--color-error);
+    background: color-mix(in srgb, var(--color-error) 16%, transparent);
+    color: var(--color-primary);
+    font-weight: 600;
+}
+
+.drop-banner[hidden] {
+    display: none;
+}
+
 /* Text utilities */
 .text-primary { color: var(--color-primary); }
 .text-secondary { color: var(--color-secondary); }

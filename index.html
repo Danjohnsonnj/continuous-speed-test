@@ -96,6 +96,16 @@
 
         <div class="test-settings">
           <div class="stay-awake-control">
+            <input type="checkbox" id="slowFloorToggle" aria-describedby="slow-floor-help">
+            <label for="slowFloorToggle">Also flag speeds below 10 Mbps</label>
+          </div>
+          <span id="slow-floor-help" class="visually-hidden">
+            Optional extra alert when a successful speed sample is below 10 Mbps
+          </span>
+        </div>
+
+        <div class="test-settings">
+          <div class="stay-awake-control">
             <input type="checkbox" id="stayAwake" aria-describedby="stay-awake-help">
             <label for="stayAwake">Keep device awake</label>
             <span class="stay-awake-status" id="stayAwakeStatus" aria-live="polite"></span>
@@ -117,6 +127,8 @@
           </span>
         </div>
       </section>
+
+      <div id="dropBanner" class="drop-banner" role="status" aria-live="assertive" hidden></div>
 
       <!-- Real-time Speed Metrics Display -->
       <section class="speed-display" aria-labelledby="speed-heading">

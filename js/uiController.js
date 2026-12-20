@@ -54,6 +54,8 @@ export class UIController {
       // Stay awake control
       stayAwake: document.getElementById("stayAwake"),
       stayAwakeStatus: document.getElementById("stayAwakeStatus"),
+      slowFloorToggle: document.getElementById("slowFloorToggle"),
+      dropBanner: document.getElementById("dropBanner"),
 
       // CSV export button
       exportCSVBtn: document.getElementById("exportCSVBtn"),
@@ -359,6 +361,30 @@ export class UIController {
     if (this.domElements.measurementIntervalSlider) {
       this.domElements.measurementIntervalSlider.disabled = !enabled;
     }
+    if (this.domElements.slowFloorToggle) {
+      this.domElements.slowFloorToggle.disabled = !enabled;
+    }
+  }
+
+  /**
+   * Show the on-page drop banner
+   * @param {string} message
+   */
+  showDropBanner(message) {
+    const banner = this.domElements.dropBanner;
+    if (!banner) return;
+    banner.hidden = false;
+    banner.textContent = message;
+  }
+
+  /**
+   * Hide the on-page drop banner
+   */
+  hideDropBanner() {
+    const banner = this.domElements.dropBanner;
+    if (!banner) return;
+    banner.hidden = true;
+    banner.textContent = "";
   }
 
   /**

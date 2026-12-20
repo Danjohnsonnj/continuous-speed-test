@@ -13,6 +13,7 @@ import { NetworkTester } from "./networkTesting.js";
 import { StatisticsCalculator } from "./statisticsCalculator.js";
 import { WakeLockManager } from "./wakeLockManager.js";
 import { CSVExporter } from "./csvExporter.js";
+import { evaluateDrops } from "./dropDetector.js";
 import {
   CONSTANTS,
   GRAPH_COLORS,
@@ -302,6 +303,7 @@ export class SpeedTest {
 
     // Reset statistics display
     this.ui.resetStatisticsDisplay();
+    this.ui.hideDropBanner();
 
     // Initialize continuous testing state
     this.continuousTests = {
@@ -369,6 +371,7 @@ export class SpeedTest {
     this.ui.updateStartStopButton(false);
     this.ui.setConfigurationControlsEnabled(true);
     this.ui.updateTestStatus("Test completed");
+    this.ui.hideDropBanner();
     this.ui.setProgressComplete();
 
     this.calculateStatistics();
@@ -473,6 +476,7 @@ export class SpeedTest {
       }
 
       this.graphData.timestamps.push(timestamp);
+      this.updateDropAlerts();
       this.drawGraph();
     } catch (error) {
       console.error("Critical measurement error:", error);
@@ -699,6 +703,27 @@ export class SpeedTest {
 
     const elapsed = (Date.now() - this.startTime) / 1000;
     this.ui.updateProgress(elapsed, this.testDuration);
+  }
+
+  /**
+   * Evaluate drop conditions and update on-page alerts
+   */
+  updateDropAlerts() {
+    const floorEnabled = Boolean(this.ui.getElements().slowFloorToggle?.checked);
+    const result = evaluateDrops(this.measurementData, { floorEnabled });
+    this.graphRenderer.updateSettings({
+      floorEnabled,
+      dropActive: result.active,
+    });
+
+    if (result.active) {
+      const message = result.reasons.join(". ");
+      this.ui.updateTestStatus(message, true);
+      this.ui.showDropBanner(message);
+    } else if (this.isRunning) {
+      this.ui.hideDropBanner();
+      this.ui.updateTestStatus("Speed test running...");
+    }
   }
 
   /**

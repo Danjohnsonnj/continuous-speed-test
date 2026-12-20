@@ -25,6 +25,8 @@ export class GraphRenderer {
       showUpload: settings.showUpload ?? true,
       maxDataPoints: settings.maxDataPoints ?? CONSTANTS.MAX_GRAPH_DATA_POINTS,
       slowSpeedThreshold: settings.slowSpeedThreshold ?? CONSTANTS.SLOW_SPEED_THRESHOLD_MBPS,
+      floorEnabled: settings.floorEnabled ?? false,
+      dropActive: settings.dropActive ?? false,
       colors: { ...GRAPH_COLORS, ...(settings.colors || {}) },
     };
   }
@@ -140,7 +142,9 @@ export class GraphRenderer {
       );
     }
     
-    this.drawReferenceLine(dimensions);
+    if (this.settings.floorEnabled) {
+      this.drawReferenceLine(dimensions);
+    }
   }
 
   /**
@@ -342,9 +346,10 @@ export class GraphRenderer {
       const x2 = padding + (timestamps[i + 1] / maxTime) * graphWidth;
       const y2 = padding + (1 - data[i + 1] / maxSpeed) * graphHeight;
 
-      const useSlowColor = 
-        data[i] < this.settings.slowSpeedThreshold ||
-        data[i + 1] < this.settings.slowSpeedThreshold;
+      const useSlowColor =
+        this.settings.floorEnabled &&
+        (data[i] < this.settings.slowSpeedThreshold ||
+          data[i + 1] < this.settings.slowSpeedThreshold);
       
       this.ctx.strokeStyle = useSlowColor 
         ? this.settings.colors.slowSpeed 
